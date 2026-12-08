@@ -1,0 +1,158 @@
+active(0)>=4206785
+active(1)>=5735721
+active(2)>=7360484
+active(3)>=6539803
+active(4)>=4729728
+active(5)>=3452535
+active(6)>=122935
+active(7)>=303
+active(8)>=3
+exec_time=1.484969(s)
+components = 3477
+active(0)>=4206785
+active(1)>=5735721
+active(2)>=7360484
+active(3)>=6539803
+active(4)>=4729728
+active(5)>=3452535
+active(6)>=122935
+active(7)>=303
+active(8)>=3
+exec_time=1.322501(s)
+components = 3477
+active(0)>=4206785
+active(1)>=5735721
+active(2)>=7360484
+active(3)>=6539803
+active(4)>=4729728
+active(5)>=3452535
+active(6)>=122935
+active(7)>=303
+active(8)>=3
+exec_time=1.322113(s)
+components = 3477
+active(0)>=4206785
+active(1)>=5735721
+active(2)>=7360484
+active(3)>=6539803
+active(4)>=4729728
+active(5)>=3452535
+active(6)>=122935
+active(7)>=303
+active(8)>=3
+exec_time=1.356777(s)
+components = 3477
+active(0)>=4206785
+active(1)>=5735721
+active(2)>=7360484
+active(3)>=6539803
+active(4)>=4729728
+active(5)>=3452535
+active(6)>=122935
+active(7)>=303
+active(8)>=3
+exec_time=1.332163(s)
+components = 3477
+active(0)>=4206785
+active(1)>=5735721
+active(2)>=7360484
+active(3)>=6539803
+active(4)>=4729728
+active(5)>=3452535
+active(6)>=122935
+active(7)>=303
+active(8)>=3
+exec_time=1.656429(s)
+components = 3477
+	Command being timed: "./toolkits/cc datasets/enwiki-2013/enwiki-2013.bin 4206785"
+	User time (seconds): 57.09
+	System time (seconds): 2.27
+	Percent of CPU this job got: 281%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:21.11
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 363132
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 113030
+	Voluntary context switches: 1786
+	Involuntary context switches: 3376
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+	Command being timed: "./toolkits/cc datasets/enwiki-2013/enwiki-2013.bin 4206785"
+	User time (seconds): 59.40
+	System time (seconds): 2.31
+	Percent of CPU this job got: 291%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:21.15
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 375972
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 117999
+	Voluntary context switches: 1653
+	Involuntary context switches: 3338
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+	Command being timed: "./toolkits/cc datasets/enwiki-2013/enwiki-2013.bin 4206785"
+	User time (seconds): 60.09
+	System time (seconds): 2.30
+	Percent of CPU this job got: 295%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:21.15
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 373208
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 116132
+	Voluntary context switches: 1626
+	Involuntary context switches: 3409
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+	Command being timed: "./toolkits/cc datasets/enwiki-2013/enwiki-2013.bin 4206785"
+	User time (seconds): 64.83
+	System time (seconds): 2.68
+	Percent of CPU this job got: 318%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:21.16
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 417100
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 161007
+	Voluntary context switches: 1526
+	Involuntary context switches: 3317
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

@@ -1,0 +1,89 @@
+active(0)>=4206785
+active(1)>=4047729
+active(2)>=4198707
+active(3)>=4201955
+active(4)>=4200489
+active(5)>=3322771
+active(6)>=122727
+active(7)>=302
+active(8)>=3
+exec_time=1.159669(s)
+components = 3477
+active(0)>=4206785
+active(1)>=4047729
+active(2)>=4198707
+active(3)>=4201955
+active(4)>=4200489
+active(5)>=3322771
+active(6)>=122727
+active(7)>=302
+active(8)>=3
+exec_time=1.112724(s)
+components = 3477
+active(0)>=4206785
+active(1)>=4047729
+active(2)>=4198707
+active(3)>=4201955
+active(4)>=4200489
+active(5)>=3322771
+active(6)>=122727
+active(7)>=302
+active(8)>=3
+exec_time=0.919470(s)
+components = 3477
+active(0)>=4206785
+active(1)>=4047729
+active(2)>=4198707
+active(3)>=4201955
+active(4)>=4200489
+active(5)>=3322771
+active(6)>=122727
+active(7)>=302
+active(8)>=3
+exec_time=0.974153(s)
+components = 3477
+active(0)>=4206785
+active(1)>=4047729
+active(2)>=4198707
+active(3)>=4201955
+active(4)>=4200489
+active(5)>=3322771
+active(6)>=122727
+active(7)>=303
+active(8)>=3
+exec_time=1.086999(s)
+components = 3477
+active(0)>=4206785
+active(1)>=4047729
+active(2)>=4198707
+active(3)>=4201955
+active(4)>=4200489
+active(5)>=3322771
+active(6)>=122727
+active(7)>=302
+active(8)>=3
+exec_time=0.940965(s)
+components = 3477
+	Command being timed: "./toolkits/cc datasets/enwiki-2013/enwiki-2013.bin 4206785"
+	User time (seconds): 149.03
+	System time (seconds): 6.22
+	Percent of CPU this job got: 630%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:24.62
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1055012
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 363115
+	Voluntary context switches: 6895
+	Involuntary context switches: 1982
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

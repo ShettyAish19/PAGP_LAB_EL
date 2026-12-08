@@ -17,12 +17,14 @@ Copyright (c) 2015-2016 Xiaowei Zhu, Tsinghua University
 #ifndef TIME_HPP
 #define TIME_HPP
 
-#include <sys/time.h>
+#include <time.h>
 
+// Monotonic clock: gettimeofday() follows the wall clock, which can jump
+// backwards under WSL2 (host time resync) and produced negative timings.
 inline double get_time() {
-  struct timeval tv;
-  gettimeofday(&tv, NULL);
-  return tv.tv_sec + (tv.tv_usec / 1e6);
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + (ts.tv_nsec / 1e9);
 }
 
 #endif

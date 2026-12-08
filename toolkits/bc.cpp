@@ -100,15 +100,19 @@ void compute(Graph<Empty> * graph, VertexId root) {
     active_in = active_out;
   }
 
-  double * inv_num_paths = num_paths;
-  graph->process_vertices<VertexId>(
+double * inv_num_paths = num_paths;
+graph->process_vertices<VertexId>(
     [&](VertexId vtx){
-      inv_num_paths[vtx] = 1 / num_paths[vtx];
-      dependencies[vtx] = 0;
-      return 1;
+        if (num_paths[vtx] > 0) {
+            inv_num_paths[vtx] = 1.0 / num_paths[vtx];
+        } else {
+            inv_num_paths[vtx] = 0.0;
+        }
+        dependencies[vtx] = 0;
+        return 1;
     },
     active_all
-  );
+);
   visited->clear();
   graph->process_vertices<VertexId>(
     [&](VertexId vtx){
@@ -169,7 +173,13 @@ void compute(Graph<Empty> * graph, VertexId root) {
 
   graph->process_vertices<VertexId>(
     [&](VertexId vtx){
-      dependencies[vtx] = (dependencies[vtx] - inv_num_paths[vtx]) / inv_num_paths[vtx];
+      // unreachable vertices (inv_num_paths == 0) have zero dependency;
+      // the original code computed 0/0 here, which printed -nan
+      if (inv_num_paths[vtx] > 0) {
+        dependencies[vtx] = (dependencies[vtx] - inv_num_paths[vtx]) / inv_num_paths[vtx];
+      } else {
+        dependencies[vtx] = 0;
+      }
       return 1;
     },
     active_all
@@ -185,8 +195,17 @@ void compute(Graph<Empty> * graph, VertexId root) {
   graph->gather_vertex_array(inv_num_paths, 0);
   if (graph->partition_id==0) {
     for (VertexId v_i=0;v_i<20;v_i++) {
-      printf("%lf %lf\n", dependencies[v_i], 1 / inv_num_paths[v_i]);
+      printf("%lf %lf\n", dependencies[v_i], inv_num_paths[v_i] > 0 ? 1 / inv_num_paths[v_i] : 0.0);
     }
+    // summary metrics used for validation against the serial reference
+    VertexId reached = 0, max_v = root;
+    double dep_sum = 0;
+    for (VertexId v_i=0;v_i<graph->vertices;v_i++) {
+      if (inv_num_paths[v_i] > 0) reached += 1;
+      dep_sum += dependencies[v_i];
+      if (dependencies[v_i] > dependencies[max_v]) max_v = v_i;
+    }
+    printf("bc_reached=%u bc_dep_sum=%lf bc_max[%u]=%lf\n", reached, dep_sum, max_v, dependencies[max_v]);
   }
 
   graph->dealloc_vertex_array(dependencies);
@@ -375,7 +394,13 @@ void compute_compact(Graph<Empty> * graph, VertexId root) {
 
   graph->process_vertices<VertexId>(
     [&](VertexId vtx){
-      dependencies[vtx] = (dependencies[vtx] - inv_num_paths[vtx]) / inv_num_paths[vtx];
+      // unreachable vertices (inv_num_paths == 0) have zero dependency;
+      // the original code computed 0/0 here, which printed -nan
+      if (inv_num_paths[vtx] > 0) {
+        dependencies[vtx] = (dependencies[vtx] - inv_num_paths[vtx]) / inv_num_paths[vtx];
+      } else {
+        dependencies[vtx] = 0;
+      }
       return 1;
     },
     active_all
@@ -391,8 +416,17 @@ void compute_compact(Graph<Empty> * graph, VertexId root) {
   graph->gather_vertex_array(inv_num_paths, 0);
   if (graph->partition_id==0) {
     for (VertexId v_i=0;v_i<20;v_i++) {
-      printf("%lf %lf\n", dependencies[v_i], 1 / inv_num_paths[v_i]);
+      printf("%lf %lf\n", dependencies[v_i], inv_num_paths[v_i] > 0 ? 1 / inv_num_paths[v_i] : 0.0);
     }
+    // summary metrics used for validation against the serial reference
+    VertexId reached = 0, max_v = root;
+    double dep_sum = 0;
+    for (VertexId v_i=0;v_i<graph->vertices;v_i++) {
+      if (inv_num_paths[v_i] > 0) reached += 1;
+      dep_sum += dependencies[v_i];
+      if (dependencies[v_i] > dependencies[max_v]) max_v = v_i;
+    }
+    printf("bc_reached=%u bc_dep_sum=%lf bc_max[%u]=%lf\n", reached, dep_sum, max_v, dependencies[max_v]);
   }
 
   graph->dealloc_vertex_array(dependencies);

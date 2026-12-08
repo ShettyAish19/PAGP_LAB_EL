@@ -142,6 +142,12 @@ public:
 
   Graph() {
     threads = numa_num_configured_cpus();
+    // Allow thread-scaling experiments: honour OMP_NUM_THREADS if set
+    // (upstream Gemini always uses every configured CPU).
+    if (const char * env = getenv("OMP_NUM_THREADS")) {
+      int t = atoi(env);
+      if (t > 0) threads = t;
+    }
     sockets = numa_num_configured_nodes();
     threads_per_socket = threads / sockets;
 
@@ -170,9 +176,13 @@ public:
       nodestring[s_i*2-1] = ',';
       nodestring[s_i*2] = '0'+s_i;
     }
+    if (sockets > 1) {
     struct bitmask * nodemask = numa_parse_nodestring(nodestring);
-    numa_set_interleave_mask(nodemask);
-
+    if (nodemask != NULL) {
+        numa_set_interleave_mask(nodemask);
+        numa_bitmask_free(nodemask);
+    }
+}
     omp_set_dynamic(0);
     omp_set_num_threads(threads);
     thread_state = new ThreadState * [threads];
@@ -186,7 +196,11 @@ public:
     #pragma omp parallel for
     for (int t_i=0;t_i<threads;t_i++) {
       int s_i = get_socket_id(t_i);
-      assert(numa_run_on_node(s_i)==0);
+      // With a single NUMA node this call only widens affinity to every CPU,
+      // which would silently undo external pinning (taskset); skip it then.
+      if (sockets > 1) {
+        assert(numa_run_on_node(s_i)==0);
+      }
       #ifdef PRINT_DEBUG_MESSAGES
       // printf("thread-%d bound to socket-%d\n", t_i, s_i);
       #endif
@@ -238,9 +252,10 @@ public:
 
   // deallocate a vertex array
   template<typename T>
-  T * dealloc_vertex_array(T * array) {
-    numa_free(array, sizeof(T) * vertices);
-  }
+T * dealloc_vertex_array(T * array) {
+    munmap(array, sizeof(T) * vertices);
+    return NULL;
+}
 
   // allocate a numa-oblivious vertex array
   template<typename T>

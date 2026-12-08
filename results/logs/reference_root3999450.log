@@ -1,0 +1,41 @@
+ref_build_csr_time=1.717681
+stat_vertices=4206785
+stat_edges=101355853
+stat_avg_degree=24.093424
+stat_max_out_degree=8104
+stat_max_in_degree=431795
+stat_zero_out_degree=7877
+stat_zero_in_degree=364385
+stat_isolated=3460
+stat_self_loops=44239
+ref_bfs_time=2.762383
+ref_bfs_found=3748462
+ref_bfs_levels=52
+ref_bfs_peak_level=4 ref_bfs_peak_size=1747450
+ref_sssp_max_distance[3943630]=51
+ref_bc_time=5.190768
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 3.000000 18.000000
+ref_bc 0.000000 18.000000
+ref_bc 0.000000 18.000000
+ref_bc 0.000000 18.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 0.000000
+ref_bc 0.000000 2.000000
+ref_bc 0.000000 2.000000
+ref_bc 0.000000 112.000000
+ref_bc 0.000000 112.000000
+ref_bc_reached=3748462 ref_bc_dep_sum=16827267.000001 ref_bc_max[3999450]=3748461.000000
+ref_cc_time=1.278582
+ref_wcc_components=3477 ref_wcc_largest=4203294 ref_wcc_singletons=3462
+ref_pr_time=5.629192
+ref_pr_sum=4195321.871194 ref_pr_max[2038044]=12224.624010

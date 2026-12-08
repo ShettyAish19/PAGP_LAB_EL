@@ -1,0 +1,426 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\graphicspath{{figures/}}
+\setlength{\tabcolsep}{3pt}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Parallel Graph Processing Using Hybrid MPI and OpenMP}
+
+\author{\IEEEauthorblockN{Ackshaya Keerthi G}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{RV College of Engineering}\\
+Bengaluru, India \\
+}
+\and
+\IEEEauthorblockN{Aishwarya V Shetty}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{RV College of Engineering}\\
+Bengaluru, India \\
+}
+}
+
+\maketitle
+
+\begin{abstract}
+Graphs drawn from the web contain millions of vertices with very uneven numbers of links, which makes them difficult to process efficiently in parallel. This paper studies a hybrid approach that uses MPI between processes and OpenMP threads within each process. Five algorithms are examined on the English Wikipedia link graph, which has 4.2 million vertices and 101 million edges: breadth-first search, connected components, single-source shortest paths, PageRank, and betweenness centrality. The outputs of all five agree with a separate serial program. On one multicore machine, eight threads give speedups of 5.2 to 6.3 over one thread. Moving to sixteen threads helps connected components and PageRank but slows the three traversal algorithms, whose many small iterations offer little parallel work. With sixteen threads in total, dividing them among four processes is slower than using one process for every algorithm. The results suggest that the best thread count depends on how an algorithm's workload changes between iterations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+parallel programming, graph processing, MPI, OpenMP, load balancing, work stealing, scalability
+\end{IEEEkeywords}
+
+\section{Introduction}
+Many large datasets are naturally described as graphs. Web pages link to one another, people form social networks, and articles in an encyclopedia refer to related articles. Ranking, searching, and grouping such data requires algorithms that visit every edge, often many times. On the graph used in this paper, ten iterations of PageRank take 9.2~s on one thread.
+
+Parallel execution is the obvious remedy, but graphs resist it in three ways. First, the work is uneven: one Wikipedia article in our dataset has 431,795 incoming links, while most have fewer than 100. Dividing the vertices equally therefore does not divide the work equally. Second, several threads may try to update the same vertex at once, so updates must be protected against races. Third, the amount of work changes as an algorithm runs. A breadth-first search starts from a single vertex, reaches two million vertices in one step, and then shrinks again.
+
+The problem addressed here is to process a very large graph in parallel, using MPI processes and OpenMP threads, so that the result stays correct and the run time falls as threads are added. We ask three questions:
+\begin{enumerate}
+\item Do the parallel algorithms give the same results as serial ones?
+\item How does run time change with the number of threads?
+\item On one multicore machine, how should work be divided between processes and threads?
+\end{enumerate}
+
+Section~\ref{sec:related} reviews related work. Sections~\ref{sec:method} and~\ref{sec:impl} describe the method and its implementation. Section~\ref{sec:results} presents and analyzes the results, and Section~\ref{sec:conclusion} concludes.
+
+\section{Related Work}\label{sec:related}
+
+\subsection{Distributed Graph Processing}
+Meng \emph{et al.}~\cite{meng} survey distributed graph algorithms and identify parallelism, load balance, communication overhead, and bandwidth as the main challenges. Several recent systems address these at large scale. TianheGraph~\cite{gan} compresses the graph and partitions it to suit the levels of a supercomputer's network, and is evaluated on up to 79,024 nodes. Nezha~\cite{cui} uses the CPU and GPU of each machine together, connects machines by remote direct memory access, and balances load both between and within machines.
+
+Partitioning has a direct effect on both load and communication. Lin \emph{et al.}~\cite{lin} balance vertices and edges at the same time while reducing the edges cut between partitions, and cache neighbor data to reduce communication further.
+
+\subsection{Shared-Memory Graph Processing}
+A single machine can handle surprisingly large graphs. Dhulipala \emph{et al.}~\cite{dhulipala} show that theoretically efficient algorithms are also fast in practice on one large multicore server. Ligra~\cite{shun} provides a compact programming model for such machines. Both build on the observation that a traversal should change direction according to the size of its frontier, introduced for breadth-first search by Beamer \emph{et al.}~\cite{beamer} and analyzed for a wider set of algorithms by Besta \emph{et al.}~\cite{besta}. McSherry \emph{et al.}~\cite{mcsherry} add a warning: a parallel system should be compared with a good serial program, because scalability alone can hide overhead.
+
+StarPlat~\cite{behera} approaches the problem from the programmer's side. One high-level description of an algorithm is compiled to OpenMP, MPI, or CUDA.
+
+\subsection{Research Gap}
+The recent work reviewed above mainly concerns clusters, accelerators, partitioning, and ease of programming. How a fixed number of threads should be divided between MPI processes and OpenMP threads on one ordinary multicore machine receives less attention. This paper examines that question, and relates the answer to the way each algorithm's workload changes over time.
+
+\section{Methodology}\label{sec:method}
+The method has six steps: prepare the graph, partition it, build the edge structures, compute in parallel, validate the output, and measure the run time.
+
+\subsection{Two Levels of Parallelism}
+The upper level uses MPI. Each process owns one partition of the graph and has its own memory. Processes exchange vertex updates using \texttt{MPI\_Send} and \texttt{MPI\_Recv}, handled by separate threads. The lower level uses OpenMP. Threads within a process share its edge lists, vertex values, and frontier, so they can read one another's results without messages. With a single process, the whole graph is one partition and no updates are sent.
+
+\subsection{Partitioning and Load Balance}
+Vertices are divided into $P$ contiguous ranges, one for each process. Contiguous ranges keep neighboring vertex numbers together, and the owner of a vertex can be found from the range boundaries alone. The range boundaries are chosen so that each partition $V_i$ has a similar cost
+\begin{equation}
+C(V_i)=\sum_{v\in V_i}\bigl(d^{+}(v)+\alpha\bigr),\qquad \alpha=8(P-1),\label{eq:cost}
+\end{equation}
+where $d^{+}(v)$ is the out-degree of $v$. The constant $\alpha$ accounts for the cost of handling a vertex, as distinct from its edges.
+
+Within a process, each thread is assigned a range of work and claims 64 items at a time using an atomic fetch-and-add. A thread that completes its own range claims items from the ranges of other threads. This is a form of work stealing~\cite{blumofe}, and it compensates for high-degree vertices without a central queue.
+
+\subsection{Push and Pull}
+The algorithms proceed in synchronized iterations. The vertices whose values must be propagated in the current iteration form the \emph{frontier} $F$. Fig.~\ref{fig:iteration} shows how an iteration is carried out. The engine adds up the out-degrees of the vertices in $F$ and selects push if
+\begin{equation}
+\sum_{v\in F} d^{+}(v) < \frac{|E|}{20},\label{eq:switch}
+\end{equation}
+and pull otherwise.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=0.92\columnwidth]{iteration.pdf}}
+\caption{One parallel iteration. PageRank instead runs for ten iterations.}
+\label{fig:iteration}
+\end{figure}
+
+In \emph{push} mode, each active vertex sends its value along its out-edges. Only active vertices do any work, which suits a small frontier. In \emph{pull} mode, each vertex examines its in-edges and gathers the values it needs. Pull touches more vertices but needs fewer atomic updates, and some algorithms can stop scanning early. Fig.~\ref{fig:bfscode} shows both modes for breadth-first search. The compare-and-swap (CAS) succeeds for exactly one thread, so each vertex receives one parent and enters the next frontier once.
+
+\begin{figure}[htbp]
+\hrule\vspace{3pt}
+\textbf{Push}, for each active vertex $u$
+\begin{algorithmic}[1]
+\FORALL{out-neighbors $v$ of $u$}
+\IF{$parent[v]=\mathrm{none}$ \AND $\mathrm{CAS}(parent[v],\mathrm{none},u)$}
+\STATE add $v$ to the next frontier
+\ENDIF
+\ENDFOR
+\end{algorithmic}
+\vspace{3pt}\hrule\vspace{3pt}
+\textbf{Pull}, for each unvisited vertex $v$
+\begin{algorithmic}[1]
+\FORALL{in-neighbors $u$ of $v$}
+\IF{$u$ is in the frontier}
+\STATE send $u$ as the proposed parent of $v$
+\STATE \textbf{break}
+\ENDIF
+\ENDFOR
+\end{algorithmic}
+\vspace{3pt}\hrule
+\caption{Parallel breadth-first search in push and pull modes. A parent proposed in pull mode is also applied with CAS.}
+\label{fig:bfscode}
+\end{figure}
+
+\subsection{Performance Measures}
+If $T_p$ is the mean run time on $p$ threads, speedup and efficiency are
+\begin{equation}
+S_p=\frac{T_1}{T_p},\qquad E_p=\frac{S_p}{p}.\label{eq:speedup}
+\end{equation}
+We also report the Karp--Flatt metric~\cite{karp}
+\begin{equation}
+e_p=\frac{1/S_p-1/p}{1-1/p},\label{eq:kf}
+\end{equation}
+which estimates the fraction of the run time that behaves as if it were serial, including parallel overhead.
+
+\section{Implementation}\label{sec:impl}
+
+\subsection{Dataset}
+We use enwiki-2013, the link graph of English Wikipedia, distributed by the Laboratory for Web Algorithmics in WebGraph format~\cite{boldi1,boldi2}. Each vertex is an article and each directed edge is a link. Table~\ref{tab:data} lists its properties. Fig.~\ref{fig:degree} shows that the number of links per vertex spans several orders of magnitude, which is the source of the load-balance problem.
+
+\begin{table}[htbp]
+\caption{Properties of the enwiki-2013 Graph}
+\begin{center}
+\begin{tabular}{|l|r|}
+\hline
+\textbf{Property}&\textbf{Value} \\
+\hline
+Vertices & 4,206,785 \\
+\hline
+Directed edges & 101,355,853 \\
+\hline
+Average degree & 24.09 \\
+\hline
+Maximum out-degree & 8,104 \\
+\hline
+Maximum in-degree & 431,795 \\
+\hline
+Largest weakly connected component & 99.92\% \\
+\hline
+File size, unweighted & 773 MiB \\
+\hline
+File size, weighted & 1.13 GiB \\
+\hline
+\end{tabular}
+\label{tab:data}
+\end{center}
+\end{table}
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{degree.pdf}}
+\caption{Degree distribution of enwiki-2013. Both axes are logarithmic.}
+\label{fig:degree}
+\end{figure}
+
+A Java program converts the compressed graph to a binary edge list. Each edge takes 8 bytes, or 12 bytes in the weighted copy used for shortest paths, in which every weight is 1.
+
+\subsection{System Architecture}
+Fig.~\ref{fig:arch} shows the system with two processes of eight threads. Each process stores the out-edges it needs in compressed sparse row (CSR) form for push and the in-edges in compressed sparse column (CSC) form for pull. The frontier is a bitmap with one bit for each vertex. Outgoing updates are first collected in small buffers of 16 messages, one for each thread, and then copied to a larger buffer for sending. At the end of each iteration a global reduction counts the active vertices, and the algorithm stops when none remain.
+
+\begin{figure*}[htbp]
+\centerline{\includegraphics[width=0.92\textwidth]{architecture.pdf}}
+\caption{System architecture, shown for two MPI processes with eight OpenMP threads each on one machine.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Algorithms}
+The five algorithms share the engine and differ in the value held at each vertex and the operation that combines updates, as Table~\ref{tab:algos} shows. The atomic minimum and addition are both built from CAS.
+
+\begin{table}[htbp]
+\caption{Parallel Algorithms}
+\begin{center}
+\begin{tabular}{|l|l|l|l|}
+\hline
+\textbf{Algorithm}&\textbf{Vertex value}&\textbf{Atomic operation}&\textbf{Stops when} \\
+\hline
+BFS & Parent & Compare-and-swap & Frontier empty \\
+\hline
+CC & Label & Minimum & No change \\
+\hline
+SSSP & Distance & Minimum & No change \\
+\hline
+PageRank & Rank & Addition & 10 iterations \\
+\hline
+BC & Paths, dependency & Addition & Levels retraced \\
+\hline
+\end{tabular}
+\label{tab:algos}
+\end{center}
+\end{table}
+
+\emph{Breadth-first search (BFS)} finds the vertices reachable from a root, level by level. \emph{Connected components (CC)} treats edges as undirected and repeatedly passes the smallest vertex label to neighbors, which gives the weakly connected components. \emph{Single-source shortest paths (SSSP)} repeatedly shortens the known distance from the root to each vertex. \emph{PageRank}~\cite{brin} computes
+\begin{equation}
+r(v)=(1-d)+d\sum_{u\rightarrow v}\frac{r(u)}{d^{+}(u)},\label{eq:pr}
+\end{equation}
+with $d=0.85$ and every rank initially 1. \emph{Betweenness centrality (BC)} uses the method of Brandes~\cite{brandes} from one root: a forward traversal counts shortest paths, and a backward traversal accumulates dependencies.
+
+\subsection{Experimental Setup}
+Table~\ref{tab:setup} lists the platform. Two experiments were carried out. \emph{Thread scaling} uses one process with 1, 2, 4, 8, and 16 threads. \emph{Process scaling} keeps 16 threads in total and arranges them as $1\times16$, $2\times8$, and $4\times4$ (processes $\times$ threads per process).
+
+\begin{table}[htbp]
+\caption{Experimental Platform}
+\begin{center}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Component}&\textbf{Value} \\
+\hline
+Processor & Intel Core i5-1340P, 12 cores, 16 threads \\
+\hline
+Memory & 16 GB (7.6 GiB available to Linux) \\
+\hline
+Level 3 cache & 12 MiB, shared \\
+\hline
+Operating system & Ubuntu 24.04 on WSL2 \\
+\hline
+Compiler & GCC 13.3, \texttt{-O3 -march=native -fopenmp} \\
+\hline
+MPI library & Open MPI 4.1.6 \\
+\hline
+\end{tabular}
+\label{tab:setup}
+\end{center}
+\end{table}
+
+Each program launch runs its algorithm six times, and the first run is discarded as a warm-up. Every thread-scaling configuration was launched three times, giving 15 measured runs; process-scaling configurations were launched once, giving five. Times cover the algorithm only, and loading is reported separately. BFS, SSSP, and BC start from vertex 0.
+
+For validation, a separate single-threaded C++ program computes the same results by different means. In particular, it finds connected components using union-find.
+
+\section{Results and Analysis}\label{sec:results}
+
+\subsection{Correctness}
+Table~\ref{tab:correct} compares the parallel and serial outputs. All five agree. The PageRank sums differ only beyond the fourth decimal place, because floating-point additions are made in a different order. BFS, SSSP, and BC were also checked from four further random roots and agreed each time. Every root tested reaches 89.1\% of the vertices.
+
+\begin{table}[htbp]
+\caption{Parallel and Serial Outputs}
+\begin{center}
+\begin{tabular}{|l|l|r|r|}
+\hline
+\textbf{Algorithm}&\textbf{Value compared}&\textbf{Parallel}&\textbf{Serial} \\
+\hline
+BFS & Vertices reached & 3,748,464 & 3,748,464 \\
+\hline
+CC & Components & 3,477 & 3,477 \\
+\hline
+SSSP & Greatest distance & 52 & 52 \\
+\hline
+PageRank & Sum of ranks & 4,195,321.8712 & 4,195,321.8712 \\
+\hline
+BC & Sum of dependencies & 23,019,244 & 23,019,244 \\
+\hline
+\end{tabular}
+\label{tab:correct}
+\end{center}
+\end{table}
+
+\subsection{Thread Scaling}
+Table~\ref{tab:time} and Fig.~\ref{fig:runtime} give the mean run times. Every algorithm becomes faster at each step from one to eight threads. The algorithms then separate into two groups. CC and PageRank continue to improve at 16 threads, while BFS, SSSP, and BC become slower.
+
+\begin{table}[htbp]
+\caption{Mean Run Time in Seconds by Number of Threads}
+\begin{center}
+\begin{tabular}{|l|r|r|r|r|r|}
+\hline
+\textbf{Algorithm}&\textbf{1}&\textbf{2}&\textbf{4}&\textbf{8}&\textbf{16} \\
+\hline
+BFS & 1.284 & 0.628 & 0.409 & \textbf{0.236} & 0.737 \\
+\hline
+CC & 7.276 & 3.791 & 2.120 & 1.163 & \textbf{0.938} \\
+\hline
+SSSP & 3.204 & 1.827 & 0.961 & \textbf{0.572} & 0.846 \\
+\hline
+PageRank & 9.233 & 5.375 & 2.933 & 1.792 & \textbf{1.378} \\
+\hline
+BC & 3.551 & 1.907 & 1.156 & \textbf{0.636} & 1.179 \\
+\hline
+\multicolumn{6}{l}{The best time for each algorithm is in bold.}
+\end{tabular}
+\label{tab:time}
+\end{center}
+\end{table}
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{runtime.pdf}}
+\caption{Mean run time by number of threads. The vertical axis is logarithmic.}
+\label{fig:runtime}
+\end{figure}
+
+Fig.~\ref{fig:speedup} and Table~\ref{tab:eff} show speedup and efficiency. At two threads, efficiency is between 86\% and 102\%; the value just above 100\% is within measurement variation. At eight threads, speedup lies between 5.15 and 6.26, and the Karp--Flatt metric lies between 0.04 and 0.08. In other words, roughly 4\% to 8\% of the work behaves as if it were serial. Shared memory bandwidth is a likely contributor, but hardware counters were not available to confirm this.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{speedup.pdf}}
+\caption{Speedup over one thread.}
+\label{fig:speedup}
+\end{figure}
+
+\begin{table}[htbp]
+\caption{Speedup, Efficiency, and Karp--Flatt Metric}
+\begin{center}
+\begin{tabular}{|l|r|r|r|r|r|r|}
+\hline
+ & &\multicolumn{4}{|c|}{\textbf{Efficiency $E_p$ (\%)}}& \\
+\cline{3-6}
+\textbf{Algorithm}&$S_8$&$p=2$&$p=4$&$p=8$&$p=16$&$e_8$ \\
+\hline
+BFS & 5.45 & 102 & 78 & 68 & 11 & 0.067 \\
+\hline
+CC & 6.26 & 96 & 86 & 78 & 48 & 0.040 \\
+\hline
+SSSP & 5.60 & 88 & 83 & 70 & 24 & 0.061 \\
+\hline
+PageRank & 5.15 & 86 & 79 & 64 & 42 & 0.079 \\
+\hline
+BC & 5.58 & 93 & 77 & 70 & 19 & 0.062 \\
+\hline
+\end{tabular}
+\label{tab:eff}
+\end{center}
+\end{table}
+
+\subsection{Why Sixteen Threads Help Only Some Algorithms}
+The shape of the BFS frontier suggests an explanation. Fig.~\ref{fig:frontier} shows the number of active vertices at each of the 53 levels. Levels 5 to 7 contain 94\% of all the vertices reached. In contrast, 46 levels have fewer than 1,000 active vertices, and many have fewer than ten. Every level still requires its threads to start, steal work, and synchronize. With 16 threads, this overhead is paid 53 times for very little parallel work.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{frontier.pdf}}
+\caption{Active vertices at each BFS level from vertex 0. The vertical axis is logarithmic.}
+\label{fig:frontier}
+\end{figure}
+
+SSSP with unit weights and the two traversals of BC follow the same long sequence of levels. PageRank, on the other hand, processes every edge in each of only ten iterations, and CC begins with every vertex active. Both give 16 threads enough to do.
+
+Sixteen threads also make run times less predictable. The standard deviation for BFS rises from 9\% of the mean at eight threads to 91\% at sixteen, and that for BC from 6\% to 62\%. Sixteen threads occupy every hardware thread, leaving none free for the operating system or for the engine's own communication threads. Competition for processor time is therefore a plausible cause, although it was not measured directly.
+
+\subsection{Processes and Threads}
+Fig.~\ref{fig:mpi} shows the process-scaling results. Two processes of eight threads are faster than one process of 16 for BFS, SSSP, and BC, by 7\% to 19\%, but slower for CC and PageRank. Four processes of four threads are the slowest arrangement for all five algorithms. Splitting the graph replaces shared-memory reads with messages, and on one machine no extra cores or memory bandwidth are gained in return.
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{mpi.pdf}}
+\caption{Run time with 16 threads in total, divided among one, two, and four MPI processes.}
+\label{fig:mpi}
+\end{figure}
+
+The gains with two processes should be read with care, because $1\times16$ is itself a poor configuration for the traversal algorithms. A single process with eight threads runs BFS in 0.24~s, against 0.80~s for $2\times8$. Using fewer threads is more effective than adding a process.
+
+Memory use also rises for some algorithms. SSSP needs 1.8~GiB with one process and 2.4~GiB in total with four.
+
+\subsection{Comparison with Serial Code}
+Table~\ref{tab:serial} compares the best parallel time with the serial program. The final column gives the fewest threads, among those tested, for which the parallel version is faster, in the spirit of~\cite{mcsherry}.
+
+\begin{table}[htbp]
+\caption{Comparison with the Serial Program}
+\begin{center}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Algorithm}&\textbf{Serial (s)}&\textbf{Parallel (s)}&\textbf{Ratio}&\textbf{Threads to win} \\
+\hline
+BFS$^{\mathrm{a}}$ & 2.97 & 0.236 & 12.6 & 1 \\
+\hline
+BC & 5.74 & 0.636 & 9.0 & 1 \\
+\hline
+SSSP$^{\mathrm{a}}$ & 2.97 & 0.572 & 5.2 & 2 \\
+\hline
+PageRank & 6.88 & 1.378 & 5.0 & 2 \\
+\hline
+CC & 1.54 & 0.938 & 1.6 & 8 \\
+\hline
+\multicolumn{5}{l}{$^{\mathrm{a}}$The serial traversal also counts shortest paths.}
+\end{tabular}
+\label{tab:serial}
+\end{center}
+\end{table}
+
+CC stands out. The serial program is so fast that the parallel version needs eight threads to overtake it. Union-find passes over the edges once, whereas label propagation revisits them until no label changes. A better algorithm can be worth as much as several extra cores.
+
+BFS shows the largest gain, but two points qualify it. Pull mode skips many edges that the serial traversal examines, and the serial traversal does extra work because it also counts the shortest paths needed for BC. The ratios for BFS and SSSP are therefore generous. Serial times come from a single run.
+
+\subsection{Loading Time}
+Reading and partitioning the graph takes 12 to 39~s on average, depending on the configuration and on whether the file is already cached. At eight threads, every algorithm finishes in under 2~s. For a single query, loading dominates the total time, so it is worth keeping the graph in memory and running several queries on it.
+
+\subsection{Limitations}
+The experiments use one graph and one machine, running Linux in a virtual machine. SSSP uses unit weights, BC uses a single root, and process-scaling results rest on five runs each. The explanations for the behavior at 16 threads are consistent with the measurements but were not tested in isolation.
+
+\section{Conclusion}\label{sec:conclusion}
+This paper examined hybrid MPI and OpenMP graph processing on a graph of 101 million edges. The five parallel algorithms gave the same results as serial code. Eight threads gave speedups between 5.2 and 6.3, and were the best choice for BFS, SSSP, and BC, while CC and PageRank ran fastest with 16. On one machine, dividing 16 threads among four processes was slower than using one process for all five algorithms.
+
+The main lesson is that the number of threads should suit the workload. Algorithms that keep most of the graph busy can use every hardware thread. Algorithms with many small iterations are better served by fewer threads. An engine that chose the number of threads for each iteration, much as it already chooses between push and pull, could combine the advantages of both.
+
+Future work includes testing that idea, running on several machines, where MPI offers additional memory and cores, and using graphs with different structures and real edge weights.
+
+\begin{thebibliography}{00}
+\bibitem{meng} L. Meng \emph{et al.}, ``A survey of distributed graph algorithms on massive graphs,'' ACM Comput. Surv., vol. 57, no. 2, pp. 1--39, 2025.
+\bibitem{gan} X. Gan, ``TianheGraph: Topology-aware graph processing,'' ACM Trans. Archit. Code Optim., vol. 22, no. 3, pp. 1--24, 2025.
+\bibitem{cui} P. Cui, H. Liu, D. Jiang, B. Tang, and Y. Yuan, ``Nezha: An efficient distributed graph processing system on heterogeneous hardware,'' Proc. ACM Manag. Data, vol. 3, no. 1, pp. 1--27, 2025.
+\bibitem{lin} S. Lin, R. Wang, Y. Li, Y. Xu, and J. C. S. Lui, ``Two-dimensional balanced partitioning and efficient caching for distributed graph analysis,'' IEEE Trans. Parallel Distrib. Syst., vol. 36, no. 2, pp. 133--149, 2025.
+\bibitem{dhulipala} L. Dhulipala, G. E. Blelloch, and J. Shun, ``Theoretically efficient parallel graph algorithms can be fast and scalable,'' ACM Trans. Parallel Comput., vol. 8, no. 1, pp. 1--70, 2021.
+\bibitem{shun} J. Shun and G. E. Blelloch, ``Ligra: A lightweight graph processing framework for shared memory,'' in Proc. 18th ACM SIGPLAN Symp. Principles and Practice of Parallel Programming (PPoPP), 2013, pp. 135--146.
+\bibitem{beamer} S. Beamer, K. Asanovi\'{c}, and D. Patterson, ``Direction-optimizing breadth-first search,'' in Proc. Int. Conf. High Performance Computing, Networking, Storage and Analysis (SC), 2012, pp. 1--10.
+\bibitem{besta} M. Besta, M. Podstawski, L. Groner, E. Solomonik, and T. Hoefler, ``To push or to pull: On reducing communication and synchronization in graph computations,'' in Proc. 26th Int. Symp. High-Performance Parallel and Distributed Computing (HPDC), 2017, pp. 93--104.
+\bibitem{mcsherry} F. McSherry, M. Isard, and D. G. Murray, ``Scalability! But at what COST?'' in Proc. 15th Workshop Hot Topics in Operating Systems (HotOS), 2015.
+\bibitem{behera} N. Behera \emph{et al.}, ``StarPlat: A versatile DSL for graph analytics,'' J. Parallel Distrib. Comput., vol. 194, art. no. 104967, 2024.
+\bibitem{blumofe} R. D. Blumofe and C. E. Leiserson, ``Scheduling multithreaded computations by work stealing,'' J. ACM, vol. 46, no. 5, pp. 720--748, 1999.
+\bibitem{karp} A. H. Karp and H. P. Flatt, ``Measuring parallel processor performance,'' Commun. ACM, vol. 33, no. 5, pp. 539--543, 1990.
+\bibitem{boldi1} P. Boldi and S. Vigna, ``The WebGraph framework I: Compression techniques,'' in Proc. 13th Int. Conf. World Wide Web (WWW), 2004, pp. 595--602.
+\bibitem{boldi2} P. Boldi, M. Rosa, M. Santini, and S. Vigna, ``Layered label propagation: A multiresolution coordinate-free ordering for compressing social networks,'' in Proc. 20th Int. Conf. World Wide Web (WWW), 2011, pp. 587--596.
+\bibitem{brin} S. Brin and L. Page, ``The anatomy of a large-scale hypertextual Web search engine,'' Comput. Netw. ISDN Syst., vol. 30, no. 1--7, pp. 107--117, 1998.
+\bibitem{brandes} U. Brandes, ``A faster algorithm for betweenness centrality,'' J. Math. Sociol., vol. 25, no. 2, pp. 163--177, 2001.
+\end{thebibliography}
+
+\end{document}
